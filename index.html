@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Repetitor Markaz</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-mark">R</div>
+      <div>
+        <strong>Repetitor</strong>
+        <span>Markaz</span>
+      </div>
+    </div>
+
+    <nav class="nav">
+      <button class="nav-item active" data-page="dashboard"><span class="nav-icon">▦</span><span>Bosh sahifa</span></button>
+      <button class="nav-item" data-page="schedule"><span class="nav-icon">▣</span><span>Dars jadvali</span></button>
+      <button class="nav-item" data-page="students"><span class="nav-icon">♙</span><span>O'quvchilar</span></button>
+      <button class="nav-item" data-page="groups"><span class="nav-icon">◫</span><span>Guruhlar</span></button>
+      <button class="nav-item" data-page="attendance"><span class="nav-icon">✓</span><span>Davomat</span></button>
+      <button class="nav-item" data-page="payments"><span class="nav-icon">◎</span><span>To‘lovlar</span></button>
+      <button class="nav-item" data-page="grades"><span class="nav-icon">☆</span><span>Baholar</span></button>
+      <button class="nav-item" data-page="homework"><span class="nav-icon">⌑</span><span>Uyga vazifa</span></button>
+    </nav>
+
+    <div class="sidebar-bottom">
+      <button class="nav-item"><span class="nav-icon">⚙</span><span>Sozlamalar</span></button>
+      <div class="profile">
+        <div class="avatar">AK</div>
+        <div class="profile-info">
+          <strong id="profileName">Aziza Karimova</strong>
+          <select id="roleSelect" aria-label="Foydalanuvchi roli">
+            <option value="admin">Administrator</option>
+            <option value="teacher">O‘qituvchi</option>
+            <option value="student">O‘quvchi</option>
+            <option value="parent">Ota-ona</option>
+          </select>
+        </div>
+        <button class="more">⋮</button>
+      </div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow" id="dateLabel">24-noyabr, 2025</p>
+        <h1 id="pageTitle">Bosh sahifa</h1>
+      </div>
+      <div class="top-actions">
+        <button class="icon-button" title="Bildirishnomalar">♢<span class="notification-dot"></span></button>
+        <button class="primary-button" id="addStudentBtn"><span>＋</span> Yangi o‘quvchi</button>
+      </div>
+    </header>
+
+    <section class="content" id="dashboardPage">
+      <div class="stats-grid">
+        <article class="stat-card">
+          <div class="stat-icon blue">♙</div>
+          <div><span>Jami o‘quvchilar</span><strong id="studentCount">248</strong><small class="positive">↑ 12 <em>bu oy</em></small></div>
+        </article>
+        <article class="stat-card">
+          <div class="stat-icon violet">◫</div>
+          <div><span>Faol guruhlar</span><strong>18</strong><small class="muted-small">6 ta fan</small></div>
+        </article>
+        <article class="stat-card">
+          <div class="stat-icon green">◎</div>
+          <div><span>Shu oydagi to‘lov</span><strong id="paymentTotal">32.4 mln</strong><small class="muted-small">so‘m</small></div>
+        </article>
+        <article class="stat-card">
+          <div class="stat-icon orange">✓</div>
+          <div><span>O‘rtacha davomat</span><strong>92%</strong><small class="positive">↑ 3% <em>o‘tgan hafta</em></small></div>
+        </article>
+      </div>
+
+      <div class="dashboard-grid">
+        <article class="panel attendance-chart">
+          <div class="panel-header">
+            <div><h2>Davomat statistikasi</h2><p>So‘nggi 7 kun</p></div>
+            <button class="select-button">Hafta⌄</button>
+          </div>
+          <div class="chart-wrap">
+            <div class="chart-y"><span>100%</span><span>75%</span><span>50%</span><span>25%</span><span>0%</span></div>
+            <div class="chart">
+              <div class="grid-line l1"></div><div class="grid-line l2"></div><div class="grid-line l3"></div><div class="grid-line l4"></div>
+              <svg viewBox="0 0 680 180" preserveAspectRatio="none" aria-label="Davomat grafigi">
+                <defs><linearGradient id="area" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#6c63df" stop-opacity=".22"/><stop offset="100%" stop-color="#6c63df" stop-opacity=".02"/></linearGradient></defs>
+                <path class="area" d="M25,92 C75,82 85,56 125,62 C165,68 175,38 225,46 C275,54 285,78 325,70 C365,62 375,29 425,36 C475,43 485,62 525,54 C575,46 590,25 655,32 L655,180 L25,180 Z"/>
+                <path class="line" d="M25,92 C75,82 85,56 125,62 C165,68 175,38 225,46 C275,54 285,78 325,70 C365,62 375,29 425,36 C475,43 485,62 525,54 C575,46 590,25 655,32"/>
+                <g class="points"><circle cx="25" cy="92" r="5"/><circle cx="125" cy="62" r="5"/><circle cx="225" cy="46" r="5"/><circle cx="325" cy="70" r="5"/><circle cx="425" cy="36" r="5"/><circle cx="525" cy="54" r="5"/><circle cx="655" cy="32" r="5"/></g>
+              </svg>
+              <div class="chart-x"><span>Dush</span><span>Sesh</span><span>Chor</span><span>Pay</span><span>Jum</span><span>Shan</span><span>Yak</span></div>
+            </div>
+          </div>
+        </article>
+
+        <article class="panel quick-panel">
+          <div class="panel-header"><div><h2>Tezkor harakatlar</h2></div></div>
+          <div class="quick-actions">
+            <button id="quickAttendance" data-action="attendance"><span class="quick-icon purple">✓</span><div><strong>Davomat olish</strong><small>Bugungi dars uchun</small></div><b>›</b></button>
+            <button data-action="grades"><span class="quick-icon blue">☆</span><div><strong>Baho qo‘yish</strong><small>O‘quvchilar baholari</small></div><b>›</b></button>
+            <button data-action="payments"><span class="quick-icon green">◎</span><div><strong>To‘lovlar</strong><small>To‘lov holati</small></div><b>›</b></button>
+          </div>
+        </article>
+      </div>
+
+      <div class="bottom-grid">
+        <article class="panel recent-panel">
+          <div class="panel-header"><div><h2>So‘nggi o‘quvchilar</h2></div><button class="text-button" data-go="students">Barchasini ko‘rish ›</button></div>
+          <div class="student-list" id="studentList"></div>
+        </article>
+        <article class="panel debt-panel">
+          <div class="panel-header"><div><h2>To‘lovlar holati</h2></div><button class="text-button" data-go="payments">Barchasi ›</button></div>
+          <div class="payment-summary">
+            <div class="donut"><div><strong>78%</strong><span>to‘ladi</span></div></div>
+            <div class="legend">
+              <div><i class="paid"></i><span>To‘lagan</span><strong>193</strong></div>
+              <div><i class="pending"></i><span>Kutilmoqda</span><strong>38</strong></div>
+              <div><i class="debt"></i><span>Qarzdor</span><strong>17</strong></div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="content simple-page hidden" id="studentsPage">
+      <div class="panel full-panel">
+        <div class="panel-header"><div><h2>Barcha o‘quvchilar</h2><p>Ro‘yxatga olingan o‘quvchilar</p></div><input class="search" id="studentSearch" placeholder="Qidirish..."></div>
+        <div class="table-wrap"><table><thead><tr><th>O‘quvchi</th><th>Guruh</th><th>Telefon</th><th>Holat</th><th></th></tr></thead><tbody id="allStudents"></tbody></table></div>
+      </div>
+    </section>
+
+    <section class="content simple-page hidden" id="groupsPage">
+      <div class="group-grid" id="groupGrid"></div>
+    </section>
+
+    <section class="content simple-page hidden" id="attendancePage">
+      <div class="panel full-panel">
+        <div class="panel-header"><div><h2>Bugungi davomat</h2><p id="attendanceDate"></p></div><button class="primary-button" id="saveAttendance">Saqlash</button></div>
+        <div class="table-wrap"><table><thead><tr><th>O‘quvchi</th><th>Guruh</th><th>Holat</th></tr></thead><tbody id="attendanceTable"></tbody></table></div>
+      </div>
+    </section>
+
+    <section class="content simple-page hidden" id="paymentsPage">
+      <div class="panel full-panel">
+        <div class="panel-header"><div><h2>To‘lovlar</h2><p id="overdueSummary">Bu oy uchun to‘lovlar ro‘yxati</p></div><button class="primary-button role-action hidden" id="addPaymentBtn">＋ To‘lov qayd etish</button></div>
+        <div class="table-wrap"><table><thead><tr><th>O‘quvchi</th><th>Guruh</th><th>Summa</th><th>To‘lov muddati</th><th>Holat</th></tr></thead><tbody id="paymentsTable"></tbody></table></div>
+      </div>
+    </section>
+
+    <section class="content simple-page hidden" id="gradesPage">
+      <div class="panel full-panel"><div class="panel-header"><div><h2>Baholar jurnali</h2><p>Oxirgi baholar</p></div><button class="primary-button role-action hidden" id="addGradeBtn">＋ Baho qo‘yish</button></div><div class="table-wrap"><table><thead><tr><th>O‘quvchi</th><th>Fan</th><th>Baholar</th><th>O‘rtacha</th></tr></thead><tbody id="gradesTable"></tbody></table></div></div>
+    </section>
+
+    <section class="content simple-page hidden" id="schedulePage">
+      <div class="panel full-panel">
+        <div class="panel-header"><div><h2>Dars jadvali</h2><p>Haftalik darslar</p></div></div>
+        <div class="table-wrap"><table><thead><tr><th>Kun</th><th>Soat</th><th>Guruh</th><th>Xona</th><th>O‘qituvchi</th></tr></thead><tbody id="scheduleTable"></tbody></table></div>
+      </div>
+    </section>
+
+    <section class="content simple-page hidden" id="homeworkPage">
+      <div class="panel full-panel">
+        <div class="panel-header"><div><h2>Uyga vazifalar</h2><p>Guruhlar bo‘yicha vazifalar</p></div><button class="primary-button role-action hidden" id="addHomeworkBtn">＋ Vazifa qo‘shish</button></div>
+        <div class="table-wrap"><table><thead><tr><th>Guruh</th><th>Fan</th><th>Vazifa</th><th>Topshirish muddati</th><th>Holat</th></tr></thead><tbody id="homeworkTable"></tbody></table></div>
+      </div>
+    </section>
+  </main>
+
+  <div class="modal-backdrop hidden" id="studentModal">
+    <form class="modal" id="studentForm">
+      <div class="modal-header"><div><h2>Yangi o‘quvchi</h2><p>O‘quvchi ma’lumotlarini kiriting</p></div><button type="button" class="close-modal">×</button></div>
+      <label>Ism familiya<input name="name" required placeholder="Masalan: Jasur Rahimov"></label>
+      <div class="form-row"><label>Telefon<input name="phone" required placeholder="+998 90 123 45 67"></label><label>Guruh<select name="group"><option>Ingliz tili A1</option><option>Matematika 9-sinf</option><option>Rus tili B1</option><option>IELTS 7.0</option></select></label></div>
+      <div class="modal-actions"><button type="button" class="secondary-button close-modal">Bekor qilish</button><button type="submit" class="primary-button">Saqlash</button></div>
+    </form>
+  </div>
+
+  <div class="toast hidden" id="toast">Ma’lumot saqlandi</div>
+  <script src="app.js?v=2"></script>
+</body>
+</html>
