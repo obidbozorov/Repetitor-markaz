@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kirish — Repetitor Markaz</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="login.css">
+  <script>
+    // Agar foydalanuvchi allaqachon tizimga kirgan bo'lsa — to'g'ridan-to'g'ri ilovaga
+    try {
+      if (localStorage.getItem("repetitorSession") || sessionStorage.getItem("repetitorSession")) {
+        location.replace("index.html");
+      }
+    } catch (e) {}
+  </script>
+</head>
+<body>
+  <main class="login-shell">
+    <section class="login-hero" aria-hidden="true">
+      <div class="brand">
+        <div class="brand-mark">R</div>
+        <div><strong>Repetitor</strong><span>Markaz</span></div>
+      </div>
+
+      <div class="hero-text">
+        <h2>O‘quv markazingizni bir joydan boshqaring</h2>
+        <p>O‘quvchilar, guruhlar, davomat, to‘lovlar va baholar — barchasi bitta qulay tizimda.</p>
+      </div>
+
+      <ul class="hero-features">
+        <li><span class="feature-icon">✓</span><div><strong>Davomat nazorati</strong><small>Har bir dars uchun tezkor belgilash</small></div></li>
+        <li><span class="feature-icon">◎</span><div><strong>To‘lovlar holati</strong><small>Qarzdorlik va muddatlar kuzatuvi</small></div></li>
+        <li><span class="feature-icon">☆</span><div><strong>Baholar jurnali</strong><small>O‘quvchi va ota-onalar uchun ochiq</small></div></li>
+      </ul>
+
+      <div class="hero-card">
+        <div class="hero-stat"><strong>248</strong><span>o‘quvchi</span></div>
+        <div class="hero-stat"><strong>18</strong><span>guruh</span></div>
+        <div class="hero-stat"><strong>92%</strong><span>davomat</span></div>
+      </div>
+    </section>
+
+    <section class="login-panel">
+      <div class="brand brand-mobile">
+        <div class="brand-mark">R</div>
+        <div><strong>Repetitor</strong><span>Markaz</span></div>
+      </div>
+
+      <form class="login-form" id="loginForm" novalidate>
+        <div class="form-head">
+          <h1>Xush kelibsiz!</h1>
+          <p>Tizimga kirish uchun login va parolingizni kiriting</p>
+        </div>
+
+        <div class="form-error hidden" id="formError" role="alert"></div>
+
+        <label class="field">
+          <span>Login</span>
+          <div class="input-wrap">
+            <span class="input-icon">♙</span>
+            <input type="text" name="username" id="username" autocomplete="username" placeholder="Loginingizni kiriting" required>
+          </div>
+        </label>
+
+        <label class="field">
+          <span>Parol</span>
+          <div class="input-wrap">
+            <span class="input-icon">⚿</span>
+            <input type="password" name="password" id="password" autocomplete="current-password" placeholder="Parolingizni kiriting" required>
+            <button type="button" class="toggle-password" id="togglePassword" aria-label="Parolni ko‘rsatish">Ko‘rsatish</button>
+          </div>
+        </label>
+
+        <div class="form-options">
+          <label class="checkbox"><input type="checkbox" id="remember" checked><span>Eslab qolish</span></label>
+          <button type="button" class="link-button" id="forgotBtn">Parolni unutdingizmi?</button>
+        </div>
+
+        <button type="submit" class="submit-button" id="submitBtn">Kirish</button>
+
+        <div class="demo-block">
+          <div class="demo-title"><span>Demo akkauntlar</span></div>
+          <div class="demo-grid">
+            <button type="button" class="demo-chip" data-user="admin"><b class="dot violet"></b>Administrator</button>
+            <button type="button" class="demo-chip" data-user="ustoz"><b class="dot blue"></b>O‘qituvchi</button>
+            <button type="button" class="demo-chip" data-user="oquvchi"><b class="dot green"></b>O‘quvchi</button>
+            <button type="button" class="demo-chip" data-user="otaona"><b class="dot orange"></b>Ota-ona</button>
+          </div>
+        </div>
+      </form>
+
+      <p class="login-footer">© <span id="year">2026</span> Repetitor Markaz. Barcha huquqlar himoyalangan.</p>
+    </section>
+  </main>
+
+  <div class="toast hidden" id="toast"></div>
+  <script src="login.js"></script>
+</body>
+</html>

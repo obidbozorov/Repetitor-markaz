@@ -8,6 +8,14 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
+  <script>
+    // Tizimga kirilmagan bo'lsa — login sahifasiga yo'naltirish
+    try {
+      if (!localStorage.getItem("repetitorSession") && !sessionStorage.getItem("repetitorSession")) {
+        location.replace("login.html");
+      }
+    } catch (e) { location.replace("login.html"); }
+  </script>
 </head>
 <body>
   <aside class="sidebar">
@@ -36,14 +44,9 @@
         <div class="avatar">AK</div>
         <div class="profile-info">
           <strong id="profileName">Aziza Karimova</strong>
-          <select id="roleSelect" aria-label="Foydalanuvchi roli">
-            <option value="admin">Administrator</option>
-            <option value="teacher">O‘qituvchi</option>
-            <option value="student">O‘quvchi</option>
-            <option value="parent">Ota-ona</option>
-          </select>
+          <span id="roleLabel">Administrator</span>
         </div>
-        <button class="more">⋮</button>
+        <button class="more logout-button" id="logoutBtn" title="Chiqish" aria-label="Tizimdan chiqish">⏻</button>
       </div>
     </div>
   </aside>
@@ -83,7 +86,7 @@
       <div class="dashboard-grid">
         <article class="panel attendance-chart">
           <div class="panel-header">
-            <div><h2>Davomat statistikasi</h2><p>So‘nggi 7 kun</p></div>
+            <div><h2>DDDDavomat statistikasi</h2><p>So‘nggi 7 kun</p></div>
             <button class="select-button">Hafta⌄</button>
           </div>
           <div class="chart-wrap">

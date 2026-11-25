@@ -3,7 +3,16 @@ const uzMonths = ["yanvar","fevral","mart","aprel","may","iyun","iyul","avgust",
 document.getElementById("dateLabel").textContent = `${today.getDate()}-${uzMonths[today.getMonth()]}, ${today.getFullYear()}`;
 document.getElementById("attendanceDate").textContent = `${today.getDate()}-${uzMonths[today.getMonth()]}, ${today.getFullYear()}`;
 
-let currentRole = localStorage.getItem("repetitorRole") || "admin";
+function readSession(){
+  try {
+    return JSON.parse(localStorage.getItem("repetitorSession") || sessionStorage.getItem("repetitorSession") || "null");
+  } catch (e) { return null; }
+}
+const session = readSession();
+if(!session || !session.role){ location.replace("login.html"); }
+
+let currentRole = (session && session.role) || "admin";
+const roleLabels = {admin:"Administrator",teacher:"O‘qituvchi",student:"O‘quvchi",parent:"Ota-ona"};
 const roleProfiles = {
   admin:{name:"Aziza Karimova",initials:"AK"},
   teacher:{name:"Sardor Qodirov",initials:"SQ"},
@@ -117,10 +126,10 @@ function renderHomework(){
 function applyRole(role){
   currentRole=role;
   localStorage.setItem("repetitorRole",role);
-  const profile=roleProfiles[role];
+  const profile=session && session.role===role ? session : roleProfiles[role];
   document.getElementById("profileName").textContent=profile.name;
   document.querySelector(".avatar").textContent=profile.initials;
-  document.getElementById("roleSelect").value=role;
+  document.getElementById("roleLabel").textContent=roleLabels[role];
 
   const allowed=rolePermissions[role];
   document.querySelectorAll(".nav-item[data-page]").forEach(button=>{
@@ -199,7 +208,14 @@ document.getElementById("attendanceTable").addEventListener("click",e=>{
 document.getElementById("saveAttendance").addEventListener("click",()=>showToast("Davomat saqlandi"));
 function showToast(text){const t=document.getElementById("toast");t.textContent=text;t.classList.remove("hidden");setTimeout(()=>t.classList.add("hidden"),2200)}
 
-document.getElementById("roleSelect").addEventListener("change",e=>applyRole(e.target.value));
+document.getElementById("logoutBtn").addEventListener("click",()=>{
+  if(!confirm("Tizimdan chiqmoqchimisiz?")) return;
+  try {
+    localStorage.removeItem("repetitorSession");
+    sessionStorage.removeItem("repetitorSession");
+  } catch (e) {}
+  location.replace("login.html");
+});
 document.getElementById("addPaymentBtn").addEventListener("click",()=>showToast("Yangi to‘lovni qayd etish oynasi"));
 document.getElementById("addHomeworkBtn").addEventListener("click",()=>showToast("Uyga vazifa qo‘shish oynasi"));
 document.getElementById("addGradeBtn").addEventListener("click",()=>showToast("Baho qo‘yish oynasi"));
