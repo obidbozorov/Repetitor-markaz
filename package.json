@@ -3,11 +3,18 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "start": "node server.cjs",
-    "test": "node --test tests/*.test.cjs"
+    "start": "node --env-file-if-exists=.env server.cjs",
+    "test": "node --env-file-if-exists=.env --test tests/*.test.cjs",
+    "set-password": "node --env-file-if-exists=.env set-password.cjs"
   },
-  "engines": { "node": ">=22.13.0" },
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "devDependencies": {
     "jsdom": "31.0.1"
+  },
+  "dependencies": {
+    "@vercel/functions": "^3.12.0",
+    "pg": "^8.23.1"
   }
 }

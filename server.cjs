@@ -46,18 +46,20 @@ function validate(state) {
   for (const p of state.payments) check(studentIds.has(p.studentId) && positive(p.amount) && date(p.date) && /^\d{4}-(0[1-9]|1[0-2])$/.test(p.month) && typeof p.note === 'string');
 }
 
-function createApp({ dbPath = process.env.DB_PATH || path.join(__dirname, 'data', 'repetitor.sqlite') } = {}) {
-  const store = openDatabase(dbPath), { db } = store;
-  const assets = new Set(['index.html','login.html','app.js','initial-data.js','login.js','styles.css','login.css']);
+const assets = ['index.html','login.html','app.js','initial-data.js','login.js','styles.css','login.css'];
+
+// The request handler is shared by the local server (createApp) and the Vercel function (api/index.js).
+function createHandler(store) {
+  const files = new Set(assets);
   const types = { '.html':'text/html', '.js':'text/javascript', '.css':'text/css' };
-  const server = http.createServer(async (req, res) => {
+  return async (req, res) => {
     const json = (status, data) => { res.writeHead(status, { 'Content-Type':'application/json; charset=utf-8', 'Cache-Control':'no-store' }); res.end(JSON.stringify(data)); };
     try {
       const url = new URL(req.url, 'http://localhost');
       res.setHeader('X-Content-Type-Options', 'nosniff');
       if (!url.pathname.startsWith('/api/')) {
         const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
-        if (!['GET','HEAD'].includes(req.method) || !assets.has(file)) return json(404, { error:'Sahifa topilmadi.' });
+        if (!['GET','HEAD'].includes(req.method) || !files.has(file)) return json(404, { error:'Sahifa topilmadi.' });
         const content = await fs.readFile(path.join(__dirname, file));
         res.writeHead(200, { 'Content-Type':types[path.extname(file)]+'; charset=utf-8', 'Cache-Control':'no-cache' });
         return res.end(req.method === 'HEAD' ? undefined : content);
@@ -72,30 +74,30 @@ function createApp({ dbPath = process.env.DB_PATH || path.join(__dirname, 'data'
         if (!body || typeof body !== 'object' || Array.isArray(body)) reject(400, 'JSON obyekt yuboring.');
       }
       const token = req.headers.cookie?.split(';').map(s => s.trim()).find(s => s.startsWith('repetitorSession='))?.slice(17);
-      const cookie = (value, age) => `repetitorSession=${value}; HttpOnly; SameSite=Strict; Path=/${age === undefined ? '' : '; Max-Age='+age}${req.socket.encrypted ? '; Secure' : ''}`;
+      const cookie = (value, age) => `repetitorSession=${value}; HttpOnly; SameSite=Strict; Path=/${age === undefined ? '' : '; Max-Age='+age}${req.socket.encrypted || req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`;
       if (url.pathname === '/api/login' && req.method === 'POST') {
         const username = typeof body.username === 'string' ? body.username.trim().toLowerCase() : '';
-        const user = db.prepare('SELECT * FROM users WHERE username=?').get(username);
+        const user = await store.findUser(username);
         if (typeof body.password !== 'string' || body.password.length > 1000 || !user || !timingSafeEqual(Buffer.from(user.password_hash,'hex'), scryptSync(body.password,user.salt,64))) reject(401, 'Login yoki parol noto‘g‘ri.');
         const newToken = randomBytes(32).toString('hex'), age = body.remember ? 30*86400 : 86400;
-        db.prepare('DELETE FROM sessions WHERE expires<=? OR token=?').run(Date.now(), token || '');
-        db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(newToken,username,Date.now()+age*1000);
+        await store.createSession(newToken,username,Date.now()+age*1000,token || '');
         res.setHeader('Set-Cookie',cookie(newToken,body.remember ? age : undefined));
         return json(200,{ username,role:user.role,name:user.name });
       }
-      const user = db.prepare('SELECT u.username,u.role,u.name FROM sessions s JOIN users u ON u.username=s.username WHERE s.token=? AND s.expires>?').get(token || '',Date.now());
+      const user = await store.sessionUser(token || '');
       if (!user) reject(401, 'Tizimga qayta kiring.');
       if (url.pathname === '/api/session' && req.method === 'GET') return json(200,user);
       if (url.pathname === '/api/logout' && req.method === 'POST') {
-        db.prepare('DELETE FROM sessions WHERE token=?').run(token);
+        await store.deleteSession(token);
         res.setHeader('Set-Cookie',cookie('',0)); return json(200,{ ok:true });
       }
-      const snapshot = () => store.transaction(() => ({ state:visible(store.read(),user),revision:store.revision() }));
-      if (url.pathname === '/api/state' && req.method === 'GET') return json(200,snapshot());
+      if (url.pathname === '/api/state' && req.method === 'GET') {
+        const { state, revision } = await store.snapshot();
+        return json(200,{ state:visible(state,user),revision });
+      }
       if ((url.pathname === '/api/state' && req.method === 'PUT') || (url.pathname === '/api/import' && req.method === 'POST')) {
         if (!['admin','teacher'].includes(user.role)) reject(403, 'O‘zgartirishga ruxsat yo‘q.');
-        const result = store.transaction(() => {
-          const revision = store.revision(), current = store.read();
+        const result = await store.update((current, revision) => {
           if (body.revision !== revision) reject(409, 'Ma’lumotlar boshqa oynada o‘zgardi. Sahifani yangilab, qayta urinib ko‘ring.');
           const importing = url.pathname === '/api/import';
           if (importing && (user.role !== 'admin' || revision !== 0)) reject(409, 'Avvalgi ma’lumotlarni faqat yangi bazaga administrator ko‘chirishi mumkin.');
@@ -118,19 +120,21 @@ function createApp({ dbPath = process.env.DB_PATH || path.join(__dirname, 'data'
             }
           }
           validate(merged);
-          store.write(merged);
-          db.prepare('UPDATE metadata SET revision=revision+1 WHERE id=1').run();
-          return { state:visible(merged,user), revision:revision+1 };
+          return merged;
         });
-        return json(200,result);
+        return json(200,{ state:visible(result.state,user), revision:result.revision });
       }
       json(404,{ error:'So‘rov topilmadi.' });
     } catch (error) {
       if (!error.status) console.error(error);
       json(error.status || 500,{ error:error.status ? error.message : 'Bazaga murojaat bajarilmadi. Qayta urinib ko‘ring.' });
     }
-  });
-  server.on('close', () => db.close());
+  };
+}
+function createApp(options = {}) {
+  const store = openDatabase(options);
+  const server = http.createServer(createHandler(store));
+  server.on('close', () => store.close().catch(() => {}));
   return { server, store };
 }
 if (require.main === module) {
@@ -139,4 +143,4 @@ if (require.main === module) {
   server.listen(port,host,() => console.log(`Repetitor Markaz: http://${host}:${port}`));
   for (const signal of ['SIGINT','SIGTERM']) process.on(signal,() => server.close());
 }
-module.exports = { createApp, validate, visible };
+module.exports = { createApp, createHandler, assets, validate, visible };

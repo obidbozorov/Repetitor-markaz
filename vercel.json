@@ -1,0 +1,8 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "node vercel-build.cjs",
+  "outputDirectory": "public",
+  "regions": ["cle1"],
+  "rewrites": [{ "source": "/api/(.*)", "destination": "/api" }]
+}

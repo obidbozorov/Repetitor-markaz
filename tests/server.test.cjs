@@ -1,22 +1,19 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
 const { createApp } = require('../server.cjs');
+const { skip, testDatabase, dropTestDatabase } = require('./db.cjs');
 
 async function fixture(t) {
-  const directory = fs.mkdtempSync(path.join(os.tmpdir(),'repetitor-api-'));
-  const dbPath = path.join(directory,'test.sqlite');
+  const database = testDatabase();
   let app, base;
   async function start() {
-    app = createApp({ dbPath });
+    app = createApp(database);
     await new Promise(resolve => app.server.listen(0,'127.0.0.1',resolve));
     base = 'http://127.0.0.1:'+app.server.address().port;
   }
   async function stop() { await new Promise(resolve => app.server.close(resolve)); }
   await start();
-  t.after(async () => { await stop(); fs.rmSync(directory,{ recursive:true,force:true }); });
+  t.after(async () => { await stop(); await dropTestDatabase(database); });
   async function request(url, { cookie, method='GET', body, origin }={}) {
     const response = await fetch(base+url,{ method,headers:{'Content-Type':'application/json',...(cookie?{Cookie:cookie}:{}),...(origin?{Origin:origin}:{})},body:body===undefined?undefined:JSON.stringify(body) });
     return { status:response.status, cookie:response.headers.get('set-cookie')?.split(';')[0], body:await response.json() };
@@ -25,10 +22,10 @@ async function fixture(t) {
     const response = await request('/api/login',{method:'POST',body:{username,password:username+'123',remember:true}});
     assert.equal(response.status,200);return response.cookie;
   }
-  return {request,login,dbPath,get store(){return app.store;},restart:async()=>{await stop();await start();}};
+  return {request,login,get store(){return app.store;},restart:async()=>{await stop();await start();}};
 }
 
-test('SQLite persists across restart, including sessions; conflicting and invalid writes roll back',async t => {
+test('Postgres persists across restart, including sessions; conflicting and invalid writes roll back',{ skip },async t => {
   const f=await fixture(t), cookie=await f.login();
   const original=(await f.request('/api/state',{cookie})).body;
   const update=structuredClone(original);update.state.groups[0].room='999';
@@ -41,15 +38,14 @@ test('SQLite persists across restart, including sessions; conflicting and invali
   assert.equal(after.state.students[0].groupId,original.state.students[0].groupId);
   await f.restart();
   assert.deepEqual((await f.request('/api/state',{cookie})).body,after);
-  assert.equal(fs.readFileSync(f.dbPath).subarray(0,16).toString(),'SQLite format 3\0');
-  assert.equal(f.store.db.prepare('SELECT COUNT(*) AS n FROM groups').get().n,6);
+  assert.equal((await f.store.query(`SELECT count(*)::integer AS n FROM ${f.store.table('groups')}`)).rows[0].n,6);
 });
 
-test('API enforces login, roles, scopes, logout and protects private files',async t => {
+test('API enforces login, roles, scopes, logout and protects private files',{ skip },async t => {
   const f=await fixture(t);
   assert.equal((await f.request('/api/state')).status,401);
   assert.equal((await f.request('/api/login',{method:'POST',body:{username:'admin',password:'wrong'}})).status,401);
-  for(const file of ['/data/repetitor.sqlite','/server.cjs','/database.cjs','/.git/config'])assert.equal((await f.request(file)).status,404);
+  for(const file of ['/.env','/server.cjs','/database.cjs','/.git/config'])assert.equal((await f.request(file)).status,404);
   const admin=await f.login(), teacher=await f.login('ustoz'), student=await f.login('oquvchi'), parent=await f.login('otaona');
   const full=(await f.request('/api/state',{cookie:admin})).body;
   const pupil=(await f.request('/api/state',{cookie:student})).body;
@@ -68,7 +64,7 @@ test('API enforces login, roles, scopes, logout and protects private files',asyn
   assert.equal((await f.request('/api/state',{cookie:admin})).status,401);
 });
 
-test('migration imports all collections once, preserves source data, and teacher saves preserve other groups',async t => {
+test('migration imports all collections once, preserves source data, and teacher saves preserve other groups',{ skip },async t => {
   const f=await fixture(t), admin=await f.login(), teacher=await f.login('ustoz');
   const initial=(await f.request('/api/state',{cookie:admin})).body;
   initial.state.students[0].name='Imported student';

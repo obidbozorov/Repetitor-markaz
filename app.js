@@ -9,8 +9,12 @@ window.appReady=(async () => {
     parent:['dashboard','schedule','attendance','grades','payments','homework']
   };
   async function api(path, options={}) {
-    const response=await fetch(path,{credentials:'same-origin',...options,headers:{'Content-Type':'application/json',...options.headers}});
-    const data=await response.json();
+    let response;
+    try { response=await fetch(path,{credentials:'same-origin',...options,headers:{'Content-Type':'application/json',...options.headers}}); }
+    catch { throw new Error('Server bilan aloqa yo‘q. Loyiha papkasida npm start buyrug‘ini bajaring va http://localhost:3000 manzilini oching.'); }
+    let data;
+    try { data=await response.json(); }
+    catch { throw new Error('Bu manzilda tizim API serveri ishlamayapti. Loyiha papkasida npm start buyrug‘ini bajaring va http://localhost:3000 manzilini oching.'); }
     if(response.status===401){location.replace('login.html');throw new Error('Tizimga qayta kiring.');}
     if(!response.ok)throw new Error(data.error || 'Server bilan aloqa bajarilmadi.');
     return data;
@@ -249,4 +253,6 @@ window.appReady=(async () => {
   const message=document.createElement('p');message.setAttribute('role','alert');
   message.textContent='Tizim yuklanmadi. '+(location.protocol==='file:' ? 'npm start orqali serverni ishga tushiring va http://localhost:3000 manzilini oching.' : error.message+' Sahifani yangilab qayta urinib ko‘ring.');
   document.querySelector('main').replaceChildren(message);
+  const link=document.createElement('a');link.href='http://localhost:3000';link.textContent='Tizimni localhost:3000 orqali ochish';
+  document.querySelector('main').append(link);
 });

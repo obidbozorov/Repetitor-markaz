@@ -3,3 +3,7 @@ data/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
+.env
+.env.*
+public/
+.vercel

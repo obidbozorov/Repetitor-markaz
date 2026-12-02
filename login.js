@@ -78,8 +78,10 @@ form.addEventListener("submit", async e => {
     const response=await fetch('/api/login',{
       method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({username,password,remember:rememberInput.checked})
-    });
-    const data=await response.json();
+    }).catch(()=>{throw new Error('Server bilan aloqa yo‘q. npm start buyrug‘ini bajaring va http://localhost:3000 manzilini oching.');});
+    let data;
+    try { data=await response.json(); }
+    catch { throw new Error('Bu manzilda tizim API serveri ishlamayapti. npm start buyrug‘ini bajaring va http://localhost:3000 manzilini oching.'); }
     if(!response.ok)throw new Error(data.error || 'Kirish bajarilmadi.');
     submitBtn.textContent='Muvaffaqiyatli ✓';
     location.replace('index.html');
