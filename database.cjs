@@ -8,8 +8,9 @@ const demoUsers = [
 ];
 
 // schema: optional separate Postgres schema (used by tests to stay isolated from real data).
-function openDatabase({ connectionString = process.env.DATABASE_URL, schema } = {}) {
-  if (!connectionString) throw new Error('DATABASE_URL o‘rnatilmagan: .env fayliga Postgres ulanish manzilini yozing.');
+// POSTGRES_URL is the name the Vercel ↔ Neon integration may use.
+function openDatabase({ connectionString = process.env.DATABASE_URL || process.env.POSTGRES_URL, schema } = {}) {
+  if (!connectionString) throw new Error('DATABASE_URL o‘rnatilmagan: .env fayliga (Vercel’da Settings → Environment Variables) Postgres ulanish manzilini yozing.');
   if (schema !== undefined && !/^[a-z_][a-z0-9_]*$/.test(schema)) throw new Error('Schema nomi noto‘g‘ri.');
   const pool = new Pool({ connectionString, max: Number(process.env.PG_POOL_MAX) || 5 });
   pool.on('error', error => console.error('Postgres:', error.message));
