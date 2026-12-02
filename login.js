@@ -101,6 +101,8 @@ form.addEventListener("submit", e => {
     };
     try {
       const storage = rememberInput.checked ? localStorage : sessionStorage;
+      localStorage.removeItem("repetitorSession");
+      sessionStorage.removeItem("repetitorSession");
       storage.setItem("repetitorSession", JSON.stringify(session));
       localStorage.setItem("repetitorRole", user.role);
     } catch (err) {
