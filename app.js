@@ -1,4 +1,4 @@
-(() => {
+window.appReady=(async () => {
   'use strict';
   const $ = id => document.getElementById(id);
   const roles = {admin:'Administrator',teacher:'O‘qituvchi',student:'O‘quvchi',parent:'Ota-ona'};
@@ -8,11 +8,14 @@
     student:['dashboard','schedule','attendance','grades','homework'],
     parent:['dashboard','schedule','attendance','grades','payments','homework']
   };
-  let session;
-  try { session=JSON.parse(sessionStorage.getItem('repetitorSession') || localStorage.getItem('repetitorSession') || 'null'); } catch {}
-  if(!session || !Object.hasOwn(permissions,session.role) || !session.name) {
-    localStorage.removeItem('repetitorSession');sessionStorage.removeItem('repetitorSession');location.replace('login.html');return;
+  async function api(path, options={}) {
+    const response=await fetch(path,{credentials:'same-origin',...options,headers:{'Content-Type':'application/json',...options.headers}});
+    const data=await response.json();
+    if(response.status===401){location.replace('login.html');throw new Error('Tizimga qayta kiring.');}
+    if(!response.ok)throw new Error(data.error || 'Server bilan aloqa bajarilmadi.');
+    return data;
   }
+  const session=await api('/api/session');
   const role=session.role;
   const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tashkent',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
   const month=today.slice(0,7);
@@ -21,32 +24,31 @@
   const money=n=>Number(n).toLocaleString('uz-UZ')+' so‘m';
   const initials=name=>name.trim().split(/\s+/).slice(0,2).map(s=>s[0]).join('');
   const empty=cols=>`<tr><td colspan="${cols}" class="empty-state">Ma’lumot topilmadi</td></tr>`;
-  function read(key,fallback) {try{const v=JSON.parse(localStorage.getItem(key));return Array.isArray(v)?v:fallback;}catch{return fallback;}}
-  const defaults=[
-    {name:'Ingliz tili A1',teacher:'Aziza Karimova',capacity:30,days:['Du','Chor','Jum'],start:'14:00',room:'101'},
-    {name:'Matematika 9-sinf',teacher:'Sardor Qodirov',capacity:25,days:['Sesh','Pay','Shan'],start:'16:00',room:'203'},
-    {name:'Rus tili B1',teacher:'Nodira Raximova',capacity:25,days:['Du','Chor','Jum'],start:'18:00',room:'102'},
-    {name:'IELTS 7.0',teacher:'Bekzod Olimov',capacity:20,days:['Sesh','Pay'],start:'15:30',room:'201'},
-    {name:'Kimyo 10-sinf',teacher:'Dilshod Hamidov',capacity:24,days:['Du','Chor','Shan'],start:'17:00',room:'204'},
-    {name:'Informatika',teacher:'Jamshid Saidov',capacity:20,days:['Sesh','Pay'],start:'19:00',room:'205'}
-  ];
-  let state;
-  try{state=JSON.parse(localStorage.getItem('repetitorDataV3'));}catch{}
-  if(!state || !['students','groups','attendance','grades','homework','payments'].every(k=>Array.isArray(state[k]))) {
-    const groups=read('repetitorGroups',defaults).map((g,i)=>({...g,id:g.id||`group-${i}`,days:g.days||defaults.find(d=>d.name===g.name)?.days||['Du','Chor','Jum'],start:g.start||g.time?.match(/\d{2}:\d{2}/)?.[0]||'14:00',room:g.room||'101',fee:g.fee||450000}));
-    const students=read('repetitorStudents',[
-      {name:'Malika Karimova',phone:'+998 90 123 45 67',group:'Ingliz tili A1',parent:'Dilnoza Karimova',paymentStatus:'paid'},
-      {name:'Sardor Aliyev',phone:'+998 91 234 56 78',group:'Matematika 9-sinf',parent:'',paymentStatus:'pending'},
-      {name:'Nodira Usmonova',phone:'+998 93 345 67 89',group:'Rus tili B1',parent:'',paymentStatus:'debt'},
-      {name:'Akmal Toshyev',phone:'+998 94 456 78 90',group:'IELTS 7.0',parent:'',paymentStatus:'paid'}
-    ]).map((s,i)=>({...s,id:s.id||`student-${i}`,groupId:groups.find(g=>g.name===s.group)?.id||'',fee:450000,dueDate:s.dueDate||`${month}-10`}));
-    state={groups,students,attendance:[],grades:[],homework:[],payments:students.filter(s=>s.paymentStatus==='paid').map(s=>({id:uid(),studentId:s.id,amount:s.fee,date:today,month:s.dueDate.slice(0,7),note:'Boshlang‘ich to‘lov'}))};
+  let {state,revision}=await api('/api/state');
+  if(role==='admin' && revision===0) {
+    const legacy={};
+    try {
+      for(const key of ['repetitorDataV3','repetitorGroups','repetitorStudents']) {
+        const raw=localStorage.getItem(key);
+        if(raw!==null)legacy[key]=JSON.parse(raw);
+      }
+    } catch { throw new Error('Avvalgi brauzer ma’lumotlarini o‘qib bo‘lmadi. Ular o‘chirilmagan.'); }
+    if(Object.keys(legacy).length) {
+      const imported=await api('/api/import',{method:'POST',body:JSON.stringify({state:initialState(legacy),revision})});
+      state=imported.state;revision=imported.revision;
+    }
   }
-  // Keep related changes in a single write; preserve original storage keys for migration.
-  function commit(change) {
-    const next=structuredClone(state);change(next);
-    try{localStorage.setItem('repetitorDataV3',JSON.stringify(next));}catch{showToast('Saqlanmadi. Brauzer xotirasini tekshirib, qayta urinib ko‘ring.');return false;}
-    state=next;return true;
+  let saving=false;
+  async function commit(change) {
+    if(saving)return false;
+    const next=structuredClone(state);change(next);saving=true;
+    const controls=[...document.querySelectorAll('button,input,select,textarea')].map(el=>[el,el.disabled]);
+    controls.forEach(([el])=>el.disabled=true);
+    try {
+      const saved=await api('/api/state',{method:'PUT',body:JSON.stringify({state:next,revision})});
+      state=saved.state;revision=saved.revision;return true;
+    } catch(error) { showToast('Saqlanmadi. '+error.message);return false; }
+    finally { saving=false;controls.forEach(([el,disabled])=>el.disabled=disabled); }
   }
   function ownStudents() {
     if(role==='student')return state.students.filter(s=>session.studentId?s.id===session.studentId:s.name===session.name);
@@ -157,10 +159,10 @@
   const select=(name,items)=>`<select name="${name}" required>${options(items)}</select>`;
   function openForm(title,fields,submit){focusReturn=document.activeElement;$('dialogTitle').textContent=title;$('dialogFields').innerHTML=fields;$('dialogError').textContent='';onSubmit=submit;dialog.showModal();$('dialogFields').querySelector('input,select,textarea')?.focus();}
   function fail(message){$('dialogError').textContent=message;return false;}
-  $('editForm').addEventListener('submit',event=>{
+  $('editForm').addEventListener('submit',async event=>{
     event.preventDefault();if(!$('editForm').reportValidity())return;
     if([...$('dialogFields').querySelectorAll('[required]')].some(el=>!el.value.trim()))return void fail('Majburiy maydonlarni bo‘sh qoldirmang.');
-    if(onSubmit?.(Object.fromEntries(new FormData(event.target)))){dialog.close();renderAll();showToast('Ma’lumot saqlandi');}
+    if(await onSubmit?.(Object.fromEntries(new FormData(event.target)))){dialog.close();renderAll();showToast('Ma’lumot saqlandi');}
   });
   $('cancelEdit').addEventListener('click',()=>dialog.close());$('closeEdit').addEventListener('click',()=>dialog.close());dialog.addEventListener('close',()=>focusReturn?.focus());
   $('addGroupBtn').addEventListener('click',()=>{
@@ -202,14 +204,14 @@
     b.parentElement.querySelectorAll('button').forEach(el=>{el.className=el===b?'selected '+el.dataset.status:'';el.setAttribute('aria-pressed',String(el===b));});
     attendanceDirty=true;$('attendanceHint').textContent='O‘zgarishlar saqlanmagan. Saqlash tugmasini bosing.';
   });
-  $('saveAttendance').addEventListener('click',()=>{
+  $('saveAttendance').addEventListener('click',async ()=>{
     const selected=lesson();if(!canTeach(selected.groupId))return;
     if(!selected.date || selected.date>today || !selected.time)return showToast('Dars sanasi va vaqtini to‘g‘ri kiriting.');
     const toggles=[...$('attendanceTable').querySelectorAll('[data-student]')];
     if(!toggles.length || toggles.some(el=>!el.querySelector('.selected')))return showToast('Har bir o‘quvchining davomatini belgilang.');
-    if(commit(s=>toggles.forEach(el=>{const record={...selected,studentId:el.dataset.student,status:el.querySelector('.selected').dataset.status};const index=s.attendance.findIndex(a=>a.studentId===record.studentId && sameLesson(a,record));if(index<0)s.attendance.push(record);else s.attendance[index]=record;}))){renderAttendance();renderDashboard();showToast('Davomat saqlandi');}
+    if(await commit(s=>toggles.forEach(el=>{const record={...selected,studentId:el.dataset.student,status:el.querySelector('.selected').dataset.status};const index=s.attendance.findIndex(a=>a.studentId===record.studentId && sameLesson(a,record));if(index<0)s.attendance.push(record);else s.attendance[index]=record;}))){renderAttendance();renderDashboard();showToast('Davomat saqlandi');}
   });
-  window.addEventListener('beforeunload',e=>{if(attendanceDirty){e.preventDefault();e.returnValue='';}});
+  window.addEventListener('beforeunload',e=>{if(attendanceDirty || saving){e.preventDefault();e.returnValue='';}});
   $('addGradeBtn').addEventListener('click',()=>{
     if(role!=='teacher')return;if(!ownStudents().length)return showToast('Guruhingizga o‘quvchi biriktirilmagan.');
     openForm('Dars uchun baho',field('O‘quvchi',select('studentId',ownStudents()))+field('Dars sanasi',input('date','date',today,`max="${today}"`))+field('Dars boshlanish vaqti',input('time','time',ownGroups()[0]?.start||'14:00'))+field('Baho (1–5)',input('value','number','5','min="1" max="5" step="1"'))+field('Mavzu',input('note')),d=>{
@@ -237,6 +239,14 @@
     });
   });
   ['paymentMonth','debtOnly'].forEach(id=>$(id).addEventListener('change',()=>{if(!$('paymentMonth').value)$('paymentMonth').value=month;renderPayments();}));
-  $('logoutBtn').addEventListener('click',()=>{if(attendanceDirty && !confirm('Davomat saqlanmagan. Tizimdan chiqilsinmi?'))return;attendanceDirty=false;localStorage.removeItem('repetitorSession');sessionStorage.removeItem('repetitorSession');location.replace('login.html');});
+  $('logoutBtn').addEventListener('click',async ()=>{
+    if(saving || (attendanceDirty && !confirm('Davomat saqlanmagan. Tizimdan chiqilsinmi?')))return;
+    try {await api('/api/logout',{method:'POST',body:'{}'});attendanceDirty=false;location.replace('login.html');}
+    catch(error){showToast(error.message);}
+  });
   renderAll();previousLesson=lesson();showPage('dashboard');
-})();
+})().catch(error=>{
+  const message=document.createElement('p');message.setAttribute('role','alert');
+  message.textContent='Tizim yuklanmadi. '+(location.protocol==='file:' ? 'npm start orqali serverni ishga tushiring va http://localhost:3000 manzilini oching.' : error.message+' Sahifani yangilab qayta urinib ko‘ring.');
+  document.querySelector('main').replaceChildren(message);
+});

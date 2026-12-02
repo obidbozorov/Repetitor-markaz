@@ -1,12 +1,4 @@
-// Demo foydalanuvchilar. Eslatma: bu faqat front-end namunasi —
-// haqiqiy tizimda login/parol tekshiruvi serverda bajarilishi kerak.
-const users = {
-  admin:   { password:"admin123",   role:"admin",   name:"Aziza Karimova",   initials:"AK" },
-  ustoz:   { password:"ustoz123",   role:"teacher", name:"Sardor Qodirov",   initials:"SQ" },
-  oquvchi: { password:"oquvchi123", role:"student", name:"Malika Karimova",  initials:"MK" },
-  otaona:  { password:"otaona123",  role:"parent",  name:"Dilnoza Karimova", initials:"DK" }
-};
-
+// Demo tugmalari maydonlarni to‘ldiradi; login serverda tekshiriladi.
 const form = document.getElementById("loginForm");
 const usernameInput = document.getElementById("username");
 const passwordInput = document.getElementById("password");
@@ -58,13 +50,14 @@ document.querySelectorAll(".demo-chip").forEach(chip => {
   chip.addEventListener("click", () => {
     const login = chip.dataset.user;
     usernameInput.value = login;
-    passwordInput.value = users[login].password;
+    passwordInput.value = login+"123";
     clearError();
     submitBtn.focus();
   });
 });
 
-form.addEventListener("submit", e => {
+form.addEventListener("submit", async e => {
+  if(submitBtn.disabled){e.preventDefault();return;}
   e.preventDefault();
   const username = usernameInput.value.trim().toLowerCase();
   const password = passwordInput.value;
@@ -81,37 +74,18 @@ form.addEventListener("submit", e => {
   submitBtn.disabled = true;
   submitBtn.textContent = "Tekshirilmoqda...";
 
-  setTimeout(() => {
-    const user = users[username];
-    if (!user || user.password !== password) {
-      submitBtn.disabled = false;
-      submitBtn.textContent = "Kirish";
-      showError("Login yoki parol noto‘g‘ri. Qaytadan urinib ko‘ring.", [usernameInput, passwordInput]);
-      passwordInput.value = "";
-      passwordInput.focus();
-      return;
-    }
-
-    const session = {
-      username,
-      role: user.role,
-      name: user.name,
-      initials: user.initials,
-      loginAt: new Date().toISOString()
-    };
-    try {
-      const storage = rememberInput.checked ? localStorage : sessionStorage;
-      localStorage.removeItem("repetitorSession");
-      sessionStorage.removeItem("repetitorSession");
-      storage.setItem("repetitorSession", JSON.stringify(session));
-      localStorage.setItem("repetitorRole", user.role);
-    } catch (err) {
-      submitBtn.disabled = false;
-      submitBtn.textContent = "Kirish";
-      showError("Brauzer xotirasiga yozib bo‘lmadi. Shaxsiy (incognito) rejimni o‘chirib ko‘ring.");
-      return;
-    }
-    submitBtn.textContent = "Muvaffaqiyatli ✓";
-    location.replace("index.html");
-  }, 500);
+  try {
+    const response=await fetch('/api/login',{
+      method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({username,password,remember:rememberInput.checked})
+    });
+    const data=await response.json();
+    if(!response.ok)throw new Error(data.error || 'Kirish bajarilmadi.');
+    submitBtn.textContent='Muvaffaqiyatli ✓';
+    location.replace('index.html');
+  } catch(error) {
+    submitBtn.disabled=false;submitBtn.textContent='Kirish';
+    showError(location.protocol==='file:' ? 'npm start orqali serverni ishga tushiring va http://localhost:3000 manzilini oching.' : error.message);
+    passwordInput.value='';passwordInput.focus();
+  }
 });
