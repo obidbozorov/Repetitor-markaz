@@ -5,7 +5,8 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env server.cjs",
     "test": "node --env-file-if-exists=.env --test tests/*.test.cjs",
-    "set-password": "node --env-file-if-exists=.env set-password.cjs"
+    "set-password": "node --env-file-if-exists=.env set-password.cjs",
+    "set-email": "node --env-file-if-exists=.env set-email.cjs"
   },
   "engines": {
     "node": ">=22.13.0"

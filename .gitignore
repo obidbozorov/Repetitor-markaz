@@ -7,3 +7,5 @@ data/
 .env.*
 public/
 .vercel
+hosting-parollar.txt
+.vscode/sftp.json

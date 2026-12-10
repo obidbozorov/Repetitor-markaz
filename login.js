@@ -46,14 +46,25 @@ document.getElementById("forgotBtn").addEventListener("click", () => {
   showToast("Parolni tiklash uchun markaz administratoriga murojaat qiling.");
 });
 
-document.querySelectorAll(".demo-chip").forEach(chip => {
-  chip.addEventListener("click", () => {
-    const login = chip.dataset.user;
-    usernameInput.value = login;
-    passwordInput.value = login+"123";
-    clearError();
-    submitBtn.focus();
-  });
+// Google orqali kirish: tugma faqat serverda Google sozlangan bo‘lsa ko‘rinadi.
+const googleErrors = {
+  google_cancelled: "Google orqali kirish bekor qilindi.",
+  google_state: "Kirish muddati tugadi. Qaytadan urinib ko‘ring.",
+  google_failed: "Google orqali kirishda xatolik yuz berdi. Qaytadan urinib ko‘ring.",
+  google_unknown: "Bu Google akkaunti tizimga bog‘lanmagan. Markaz administratoriga murojaat qiling.",
+  google_off: "Google orqali kirish hali sozlanmagan."
+};
+const errorCode = new URLSearchParams(location.search).get("error");
+if (googleErrors[errorCode]) {
+  showError(googleErrors[errorCode]);
+  history.replaceState(null, "", location.pathname);
+}
+fetch("/api/auth/providers", { credentials: "same-origin" })
+  .then(r => r.ok ? r.json() : {})
+  .then(p => { if (p.google) document.getElementById("googleBlock").classList.remove("hidden"); })
+  .catch(() => {});
+document.getElementById("googleBtn").addEventListener("click", () => {
+  location.href = "/api/auth/google" + (rememberInput.checked ? "?remember=1" : "");
 });
 
 form.addEventListener("submit", async e => {

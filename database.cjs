@@ -57,6 +57,9 @@ function openDatabase({ connectionString = process.env.DATABASE_URL || process.e
         `CREATE TABLE IF NOT EXISTS ${table('metadata')} (id integer PRIMARY KEY CHECK (id=1), revision integer NOT NULL)`,
         `CREATE TABLE IF NOT EXISTS ${table('users')} (username text PRIMARY KEY, password_hash text NOT NULL, salt text NOT NULL, role text NOT NULL, name text NOT NULL)`,
         `CREATE TABLE IF NOT EXISTS ${table('sessions')} (token text PRIMARY KEY, username text NOT NULL, expires bigint NOT NULL)`,
+        // Google sign-in: a user may have one linked e-mail address (compared case-insensitively).
+        `ALTER TABLE ${table('users')} ADD COLUMN IF NOT EXISTS email text`,
+        `CREATE UNIQUE INDEX IF NOT EXISTS users_email_idx ON ${table('users')} (lower(email))`,
         ...collections.map(name => `CREATE TABLE IF NOT EXISTS ${table(name)} (position integer PRIMARY KEY, data json NOT NULL)`)
       ].filter(Boolean).join(';\n'));
       const created = await client.query(`INSERT INTO ${table('metadata')} VALUES (1,0) ON CONFLICT DO NOTHING RETURNING id`);
@@ -81,6 +84,9 @@ function openDatabase({ connectionString = process.env.DATABASE_URL || process.e
     ready: ensure, table, pool,
     query: async (text, params) => { await ensure(); return pool.query(text, params); },
     findUser: username => one(`SELECT * FROM ${table('users')} WHERE username=$1`, [username]),
+    findUserByEmail: email => one(`SELECT username,role,name FROM ${table('users')} WHERE lower(email)=lower($1)`, [email]),
+    // email null unlinks Google sign-in. Returns false when the user does not exist.
+    setEmail: async (username, email) => (await run(client => client.query(`UPDATE ${table('users')} SET email=$2 WHERE username=$1`, [username, email]))).rowCount === 1,
     sessionUser: token => one(`SELECT u.username,u.role,u.name FROM ${table('sessions')} s JOIN ${table('users')} u ON u.username=s.username WHERE s.token=$1 AND s.expires>$2`, [token, Date.now()]),
     createSession: (token, username, expires, previous) => one(`WITH expired AS (DELETE FROM ${table('sessions')} WHERE expires<=$1 OR token=$2) INSERT INTO ${table('sessions')} VALUES ($3,$4,$5)`,
       [Date.now(), previous, token, username, expires]),

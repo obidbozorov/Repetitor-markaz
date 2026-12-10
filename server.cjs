@@ -49,7 +49,15 @@ function validate(state) {
 const assets = ['index.html','login.html','app.js','initial-data.js','login.js','styles.css','login.css'];
 
 // The request handler is shared by the local server (createApp) and the Vercel function (api/index.js).
-function createHandler(store) {
+// google: optional overrides (tests); by default GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and PUBLIC_URL are read from the environment.
+function createHandler(store, { google = {} } = {}) {
+  const g = {
+    clientId: google.clientId ?? process.env.GOOGLE_CLIENT_ID,
+    clientSecret: google.clientSecret ?? process.env.GOOGLE_CLIENT_SECRET,
+    publicUrl: google.publicUrl ?? process.env.PUBLIC_URL,
+    authUrl: google.authUrl || 'https://accounts.google.com/o/oauth2/v2/auth',
+    tokenUrl: google.tokenUrl || 'https://oauth2.googleapis.com/token'
+  };
   const files = new Set(assets);
   const types = { '.html':'text/html', '.js':'text/javascript', '.css':'text/css' };
   return async (req, res) => {
@@ -73,8 +81,43 @@ function createHandler(store) {
         try { body = JSON.parse(Buffer.concat(chunks).toString()); } catch { reject(400, 'JSON noto‘g‘ri.'); }
         if (!body || typeof body !== 'object' || Array.isArray(body)) reject(400, 'JSON obyekt yuboring.');
       }
-      const token = req.headers.cookie?.split(';').map(s => s.trim()).find(s => s.startsWith('repetitorSession='))?.slice(17);
-      const cookie = (value, age) => `repetitorSession=${value}; HttpOnly; SameSite=Strict; Path=/${age === undefined ? '' : '; Max-Age='+age}${req.socket.encrypted || req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`;
+      const cookieValue = name => req.headers.cookie?.split(';').map(s => s.trim()).find(s => s.startsWith(name+'='))?.slice(name.length+1);
+      const token = cookieValue('repetitorSession');
+      const secure = req.socket.encrypted || req.headers['x-forwarded-proto'] === 'https';
+      const cookie = (value, age) => `repetitorSession=${value}; HttpOnly; SameSite=Strict; Path=/${age === undefined ? '' : '; Max-Age='+age}${secure ? '; Secure' : ''}`;
+      if (url.pathname === '/api/auth/providers' && req.method === 'GET') return json(200,{ google:!!(g.clientId && g.clientSecret) });
+      if (url.pathname.startsWith('/api/auth/google') && req.method === 'GET') {
+        // Google sign-in (OAuth authorization code flow). Only users whose e-mail an administrator linked can sign in.
+        const stateCookie = (value, age) => `googleState=${value}; HttpOnly; SameSite=Lax; Path=/api/auth/google; Max-Age=${age}${secure ? '; Secure' : ''}`;
+        const back = code => { res.writeHead(302,{ Location:'/login.html?error='+code, 'Cache-Control':'no-store', 'Set-Cookie':stateCookie('',0) }); res.end(); };
+        if (!g.clientId || !g.clientSecret) return back('google_off');
+        const redirectUri = (g.publicUrl || `${secure ? 'https' : 'http'}://${req.headers.host}`).replace(/\/$/,'') + '/api/auth/google/callback';
+        if (url.pathname === '/api/auth/google') {
+          const state = randomBytes(24).toString('hex') + (url.searchParams.get('remember') === '1' ? '.r' : '');
+          const query = new URLSearchParams({ client_id:g.clientId, redirect_uri:redirectUri, response_type:'code', scope:'openid email', state, prompt:'select_account' });
+          res.writeHead(302,{ Location:g.authUrl+'?'+query, 'Cache-Control':'no-store', 'Set-Cookie':stateCookie(state,600) });
+          return res.end();
+        }
+        if (url.pathname === '/api/auth/google/callback') {
+          if (url.searchParams.get('error')) return back('google_cancelled');
+          const state = url.searchParams.get('state') || '', expected = cookieValue('googleState') || '';
+          if (!expected || state.length !== expected.length || !timingSafeEqual(Buffer.from(state), Buffer.from(expected))) return back('google_state');
+          const response = await fetch(g.tokenUrl,{ method:'POST', headers:{ 'Content-Type':'application/x-www-form-urlencoded' },
+            body:new URLSearchParams({ code:url.searchParams.get('code') || '', client_id:g.clientId, client_secret:g.clientSecret, redirect_uri:redirectUri, grant_type:'authorization_code' }) }).catch(() => null);
+          const tokens = await response?.json().catch(() => ({})) || {};
+          // The ID token comes straight from Google's token endpoint over TLS, so its claims can be read without checking the signature.
+          let claims = {};
+          try { claims = JSON.parse(Buffer.from(String(tokens.id_token).split('.')[1],'base64url').toString()); } catch {}
+          if (!response?.ok || claims.aud !== g.clientId || !['accounts.google.com','https://accounts.google.com'].includes(claims.iss) || !(claims.exp*1000 > Date.now()) || claims.email_verified !== true || typeof claims.email !== 'string') return back('google_failed');
+          const account = await store.findUserByEmail(claims.email);
+          if (!account) return back('google_unknown');
+          const remember = state.endsWith('.r'), newToken = randomBytes(32).toString('hex'), age = remember ? 30*86400 : 86400;
+          await store.createSession(newToken,account.username,Date.now()+age*1000,token || '');
+          // An HTML hop (not a redirect) so the next page load is a same-site navigation and the Strict session cookie is sent.
+          res.writeHead(200,{ 'Content-Type':'text/html; charset=utf-8', 'Cache-Control':'no-store', 'Set-Cookie':[stateCookie('',0), cookie(newToken,remember ? age : undefined)] });
+          return res.end('<!DOCTYPE html><html lang="uz"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/index.html"><title>Kirish…</title><a href="/index.html">Davom etish</a></html>');
+        }
+      }
       if (url.pathname === '/api/login' && req.method === 'POST') {
         const username = typeof body.username === 'string' ? body.username.trim().toLowerCase() : '';
         const user = await store.findUser(username);
@@ -133,11 +176,14 @@ function createHandler(store) {
 }
 function createApp(options = {}) {
   const store = openDatabase(options);
-  const server = http.createServer(createHandler(store));
+  const server = http.createServer(createHandler(store, options));
   server.on('close', () => store.close().catch(() => {}));
   return { server, store };
 }
-if (require.main === module) {
+// Started directly (npm start) or by Phusion Passenger on cPanel hosting.
+if (require.main === module || typeof PhusionPassenger !== 'undefined' || process.env.PASSENGER_APP_ENV) {
+  // Passenger does not use npm scripts: read .env from the app folder (existing variables win).
+  try { process.loadEnvFile(path.join(__dirname, '.env')); } catch {}
   const { server } = createApp();
   const port = Number(process.env.PORT || 3000), host = process.env.HOST || '127.0.0.1';
   server.listen(port,host,() => console.log(`Repetitor Markaz: http://${host}:${port}`));
