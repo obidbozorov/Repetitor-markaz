@@ -11,7 +11,7 @@ document.getElementById("year").textContent = new Date().getFullYear();
 
 function showError(message, fields = []) {
   errorBox.textContent = message;
-  errorBox.classList.remove("hidden");
+  errorBox.className = "form-error";
   document.querySelectorAll(".field").forEach(f => f.classList.remove("invalid"));
   fields.forEach(input => input.closest(".field").classList.add("invalid"));
   form.classList.remove("shake");
@@ -52,11 +52,16 @@ const googleErrors = {
   google_state: "Kirish muddati tugadi. Qaytadan urinib ko‘ring.",
   google_failed: "Google orqali kirishda xatolik yuz berdi. Qaytadan urinib ko‘ring.",
   google_unknown: "Bu Google akkaunti tizimga bog‘lanmagan. Markaz administratoriga murojaat qiling.",
-  google_off: "Google orqali kirish hali sozlanmagan."
+  google_off: "Google orqali kirish hali sozlanmagan.",
+  google_busy: "Hozir ko‘rib chiqilmagan so‘rovlar juda ko‘p. Keyinroq urinib ko‘ring.",
+  google_pending: "So‘rovingiz qabul qilindi. Administrator tasdiqlagach, shu Google akkaunti bilan kirishingiz mumkin."
 };
 const errorCode = new URLSearchParams(location.search).get("error");
 if (googleErrors[errorCode]) {
-  showError(googleErrors[errorCode]);
+  if (errorCode === "google_pending") {
+    errorBox.textContent = googleErrors[errorCode];
+    errorBox.className = "form-success";
+  } else showError(googleErrors[errorCode]);
   history.replaceState(null, "", location.pathname);
 }
 fetch("/api/auth/providers", { credentials: "same-origin" })

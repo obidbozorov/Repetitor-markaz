@@ -3,7 +3,7 @@ window.appReady=(async () => {
   const $ = id => document.getElementById(id);
   const roles = {admin:'Administrator',teacher:'O‘qituvchi',student:'O‘quvchi',parent:'Ota-ona'};
   const permissions = {
-    admin:['dashboard','schedule','students','groups','attendance','payments','grades','homework'],
+    admin:['dashboard','schedule','students','groups','attendance','payments','grades','homework','users'],
     teacher:['dashboard','schedule','students','groups','attendance','grades','homework'],
     student:['dashboard','schedule','attendance','grades','homework'],
     parent:['dashboard','schedule','attendance','grades','payments','homework']
@@ -42,6 +42,8 @@ window.appReady=(async () => {
       state=imported.state;revision=imported.revision;
     }
   }
+  // Accounts (administrator only): registration requests wait here for approval.
+  let users=role==='admin'?(await api('/api/users')).users:[];
   let saving=false;
   async function commit(change) {
     if(saving)return false;
@@ -90,7 +92,7 @@ window.appReady=(async () => {
     }
     document.querySelectorAll('main > .content').forEach(el=>el.classList.toggle('hidden',el.id!==page+'Page'));
     document.querySelectorAll('.nav-item[data-page]').forEach(el=>el.classList.toggle('active',el.dataset.page===page));
-    $('pageTitle').textContent={dashboard:'Bosh sahifa',students:'O‘quvchilar',groups:'Guruhlar',schedule:'Dars jadvali',attendance:'Davomat',grades:'Baholar',payments:'To‘lovlar',homework:'Uyga vazifa'}[page];
+    $('pageTitle').textContent={dashboard:'Bosh sahifa',students:'O‘quvchilar',groups:'Guruhlar',schedule:'Dars jadvali',attendance:'Davomat',grades:'Baholar',payments:'To‘lovlar',homework:'Uyga vazifa',users:'Foydalanuvchilar'}[page];
   }
   function renderDashboard() {
     const students=ownStudents(), ids=new Set(students.map(s=>s.id)), attendance=state.attendance.filter(a=>ids.has(a.studentId));
@@ -154,7 +156,14 @@ window.appReady=(async () => {
     const ids=new Set(students.map(s=>s.id));
     $('paymentHistory').innerHTML=state.payments.filter(p=>ids.has(p.studentId) && p.month===$('paymentMonth').value).slice().reverse().map(p=>`<tr><td>${esc(p.date)}</td><td>${esc(studentName(p.studentId))}</td><td>${money(p.amount)}</td><td>${esc(p.note||'—')}</td></tr>`).join('')||empty(4);
   }
-  function renderAll(){renderDashboard();renderStudents();renderGroups();renderLessonGroups();renderAttendance();renderGrades();renderSchedule();renderHomework();renderPayments();}
+  const statusNames={active:'Faol',pending:'Kutilmoqda'};
+  function renderUsers() {
+    if(role!=='admin'){$('usersTable').innerHTML='';return;}
+    const pending=users.filter(u=>u.status==='pending').length;
+    $('usersSummary').textContent=`${users.length} ta foydalanuvchi${pending?` · ${pending} ta so‘rov tasdiqlanishini kutmoqda`:''}`;
+    $('usersTable').innerHTML=users.map(u=>`<tr><td>${studentCell(u)}</td><td>${esc(u.username)}</td><td>${esc(u.email||'—')}</td><td>${esc(roles[u.role]||u.role)}</td><td><span class="status ${u.status==='active'?'paid':'pending'}">${statusNames[u.status]||esc(u.status)}</span></td><td>${u.status==='pending'?`<button class="text-button" data-user-edit="${esc(u.username)}" data-approve>Tasdiqlash</button> `:''}<button class="text-button" data-user-edit="${esc(u.username)}">Tahrirlash</button>${u.username!==session.username?` <button class="text-button danger-text" data-user-delete="${esc(u.username)}">O‘chirish</button>`:''}</td></tr>`).join('')||empty(6);
+  }
+  function renderAll(){renderDashboard();renderStudents();renderGroups();renderLessonGroups();renderAttendance();renderGrades();renderSchedule();renderHomework();renderPayments();renderUsers();}
   function showToast(text){$('toast').textContent=text;$('toast').classList.remove('hidden');clearTimeout(showToast.timer);showToast.timer=setTimeout(()=>$('toast').classList.add('hidden'),3500);}
   let onSubmit,focusReturn;
   const dialog=$('editDialog');
@@ -241,6 +250,29 @@ window.appReady=(async () => {
       const balance=bill(student,d.month).balance;if(amount>balance)return fail(`Qolgan to‘lov: ${money(balance)}. Shu summagacha kiriting.`);
       return commit(s=>s.payments.push({id:uid(),studentId:d.studentId,month:d.month,amount,date:d.date,note:d.note.trim()}));
     });
+  });
+  $('usersTable').addEventListener('click',async e=>{
+    if(role!=='admin')return;
+    const del=e.target.closest('[data-user-delete]');
+    if(del) {
+      const account=users.find(u=>u.username===del.dataset.userDelete);
+      if(!account || !confirm(`${account.name} (${account.username}) o‘chirilsinmi?`))return;
+      try {users=(await api('/api/users/delete',{method:'POST',body:JSON.stringify({username:account.username})})).users;renderUsers();showToast('Foydalanuvchi o‘chirildi');}
+      catch(error){showToast(error.message);}
+      return;
+    }
+    const edit=e.target.closest('[data-user-edit]');if(!edit)return;
+    const account=users.find(u=>u.username===edit.dataset.userEdit);if(!account)return;
+    const self=account.username===session.username;
+    const choice=(name,items,value)=>`<select name="${name}" required ${self?'disabled':''}>${Object.entries(items).map(([k,label])=>`<option value="${k}" ${k===value?'selected':''}>${label}</option>`).join('')}</select>`;
+    openForm(edit.hasAttribute('data-approve')?'So‘rovni tasdiqlash':'Foydalanuvchini tahrirlash',
+      `<p>Login: <strong>${esc(account.username)}</strong></p>`+field('Ism familiya',input('name','text',account.name,'maxlength="100"'))
+      +'<p class="form-hint">O‘quvchi va ota-ona o‘z yozuvlarini shu ism orqali ko‘radi: ism o‘quvchi (yoki ota-ona) yozuvidagi ism bilan aynan bir xil bo‘lsin. O‘qituvchi uchun guruhdagi o‘qituvchi ismi bilan.</p>'
+      +field('Rol',choice('role',roles,account.role))+field('Holat',choice('status',statusNames,edit.hasAttribute('data-approve')?'active':account.status))
+      +field('Google e-pochta (ixtiyoriy)',`<input name="email" type="email" maxlength="254" value="${esc(account.email||'')}">`),async d=>{
+        try {users=(await api('/api/users',{method:'PUT',body:JSON.stringify({username:account.username,name:d.name,role:self?'admin':d.role,status:self?'active':d.status,email:d.email})})).users;return true;}
+        catch(error){return fail(error.message);}
+      });
   });
   ['paymentMonth','debtOnly'].forEach(id=>$(id).addEventListener('change',()=>{if(!$('paymentMonth').value)$('paymentMonth').value=month;renderPayments();}));
   $('logoutBtn').addEventListener('click',async ()=>{

@@ -39,7 +39,7 @@ async function fixture(t, google) {
 }
 const errorOf = response => new URL(response.headers.get('location'), 'http://x').searchParams.get('error');
 
-test('Google sign-in creates a session only for a linked, verified e-mail', { skip }, async t => {
+test('Google sign-in: linked accounts sign in, unknown ones become registration requests', { skip }, async t => {
   const google = await fakeGoogle(t);
   const f = await fixture(t, { clientId, clientSecret:'secret', publicUrl:'https://repetitor.example', authUrl:'https://accounts.example/auth', tokenUrl:google.tokenUrl });
   assert.deepEqual(await (await f.get('/api/auth/providers')).json(), { google:true });
@@ -61,11 +61,11 @@ test('Google sign-in creates a session only for a linked, verified e-mail', { sk
   const me = await (await f.get('/api/session', session.split(';')[0])).json();
   assert.equal(me.username, 'admin'); assert.equal(me.role, 'admin');
 
-  // Unlinked address, tampered state, unverified e-mail, wrong audience and cancellation are all refused.
-  google.codes.set('stranger', { ...claims, email:'someone@gmail.com' });
+  // An unknown Google account files a pending registration request instead of signing in.
+  google.codes.set('stranger', { ...claims, email:'Some.One@gmail.com', name:'Some  One' });
   google.codes.set('unverified', { ...claims, email_verified:false });
   google.codes.set('other-app', { ...claims, aud:'other.apps.googleusercontent.com' });
-  for (const [code, error] of [['stranger','google_unknown'], ['unverified','google_failed'], ['other-app','google_failed'], ['missing','google_failed']]) {
+  for (const [code, error] of [['stranger','google_pending'], ['stranger','google_pending'], ['unverified','google_failed'], ['other-app','google_failed'], ['missing','google_failed']]) {
     const attempt = await f.start();
     const response = await f.get(`/api/auth/google/callback?code=${code}&state=${attempt.state}`, attempt.cookie);
     assert.equal(response.status, 302); assert.equal(errorOf(response), error, code);
@@ -76,9 +76,16 @@ test('Google sign-in creates a session only for a linked, verified e-mail', { sk
   assert.equal(errorOf(await f.get('/api/auth/google/callback?code=good&state='+attempt.state)), 'google_state');
   assert.equal(errorOf(await f.get(`/api/auth/google/callback?error=access_denied&state=${attempt.state}`, attempt.cookie)), 'google_cancelled');
 
-  assert.equal(await f.store.setEmail('admin', null), true);
-  const unlinked = await f.start();
-  assert.equal(errorOf(await f.get(`/api/auth/google/callback?code=good&state=${unlinked.state}`, unlinked.cookie)), 'google_unknown');
+  const request = await f.store.findUserByEmail('some.one@gmail.com');
+  assert.deepEqual(request, { username:'some.one', role:'student', name:'Some One', status:'pending' });
+  assert.equal((await f.store.listUsers()).filter(u => u.email === 'some.one@gmail.com').length, 1);
+  // Once an administrator activates the request, the same Google account signs in.
+  assert.equal(await f.store.updateUser('some.one', { name:'Some One', role:'parent', status:'active', email:'some.one@gmail.com' }), 'ok');
+  const approved = await f.start();
+  const signedIn = await f.get(`/api/auth/google/callback?code=stranger&state=${approved.state}`, approved.cookie);
+  assert.equal(signedIn.status, 200);
+  const cookie2 = signedIn.headers.getSetCookie().find(c => c.startsWith('repetitorSession=')).split(';')[0];
+  assert.equal((await (await f.get('/api/session', cookie2)).json()).role, 'parent');
 });
 
 test('Google sign-in is hidden and refused when it is not configured', { skip }, async t => {

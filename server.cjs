@@ -46,7 +46,21 @@ function validate(state) {
   for (const p of state.payments) check(studentIds.has(p.studentId) && positive(p.amount) && date(p.date) && /^\d{4}-(0[1-9]|1[0-2])$/.test(p.month) && typeof p.note === 'string');
 }
 
-const assets = ['index.html','login.html','app.js','initial-data.js','login.js','styles.css','login.css'];
+const assets = ['index.html','login.html','app.js','initial-data.js','login.js','styles.css','login.css','register.html','register.js'];
+const roles = ['admin','teacher','student','parent'];
+// Cap on unanswered registration requests, so the table cannot be flooded.
+const maxPending = 200;
+const cleanName = value => typeof value === 'string' ? value.trim().replace(/\s+/g,' ') : '';
+const cleanEmail = value => typeof value === 'string' && value.trim() ? value.trim().toLowerCase() : null;
+// Checks a user record sent by the registration form or the administrator; returns the cleaned fields.
+function checkUser(body, { admin }) {
+  const name = cleanName(body.name), email = cleanEmail(body.email);
+  if (name.length < 3 || name.length > 100) reject(400, 'Ism familiyani to‘liq kiriting (3–100 belgi).');
+  if (!(admin ? roles : ['teacher','student','parent']).includes(body.role)) reject(400, 'Rolni tanlang.');
+  if (admin && !['active','pending'].includes(body.status)) reject(400, 'Holatni tanlang.');
+  if (email !== null && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) reject(400, 'E-pochta manzili noto‘g‘ri.');
+  return { name, role:body.role, status:body.status, email };
+}
 
 // The request handler is shared by the local server (createApp) and the Vercel function (api/index.js).
 // google: optional overrides (tests); by default GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and PUBLIC_URL are read from the environment.
@@ -94,7 +108,7 @@ function createHandler(store, { google = {} } = {}) {
         const redirectUri = (g.publicUrl || `${secure ? 'https' : 'http'}://${req.headers.host}`).replace(/\/$/,'') + '/api/auth/google/callback';
         if (url.pathname === '/api/auth/google') {
           const state = randomBytes(24).toString('hex') + (url.searchParams.get('remember') === '1' ? '.r' : '');
-          const query = new URLSearchParams({ client_id:g.clientId, redirect_uri:redirectUri, response_type:'code', scope:'openid email', state, prompt:'select_account' });
+          const query = new URLSearchParams({ client_id:g.clientId, redirect_uri:redirectUri, response_type:'code', scope:'openid email profile', state, prompt:'select_account' });
           res.writeHead(302,{ Location:g.authUrl+'?'+query, 'Cache-Control':'no-store', 'Set-Cookie':stateCookie(state,600) });
           return res.end();
         }
@@ -110,7 +124,17 @@ function createHandler(store, { google = {} } = {}) {
           try { claims = JSON.parse(Buffer.from(String(tokens.id_token).split('.')[1],'base64url').toString()); } catch {}
           if (!response?.ok || claims.aud !== g.clientId || !['accounts.google.com','https://accounts.google.com'].includes(claims.iss) || !(claims.exp*1000 > Date.now()) || claims.email_verified !== true || typeof claims.email !== 'string') return back('google_failed');
           const account = await store.findUserByEmail(claims.email);
-          if (!account) return back('google_unknown');
+          if (!account) {
+            // Unknown Google account: file a registration request for the administrator to approve.
+            if (await store.countPending() >= maxPending) return back('google_busy');
+            let base = claims.email.split('@')[0].toLowerCase().replace(/[^a-z0-9._-]/g,'').slice(0,24);
+            if (base.length < 3) base += 'user';
+            const name = cleanName(claims.name).slice(0,100) || claims.email;
+            let created = false;
+            for (let i = 0; i < 5 && !created; i++) created = await store.createUser({ username:i ? `${base}-${randomBytes(2).toString('hex')}` : base, name, role:'student', status:'pending', email:claims.email.toLowerCase() });
+            return back(created ? 'google_pending' : 'google_failed');
+          }
+          if (account.status !== 'active') return back('google_pending');
           const remember = state.endsWith('.r'), newToken = randomBytes(32).toString('hex'), age = remember ? 30*86400 : 86400;
           await store.createSession(newToken,account.username,Date.now()+age*1000,token || '');
           // An HTML hop (not a redirect) so the next page load is a same-site navigation and the Strict session cookie is sent.
@@ -118,10 +142,21 @@ function createHandler(store, { google = {} } = {}) {
           return res.end('<!DOCTYPE html><html lang="uz"><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=/index.html"><title>Kirish…</title><a href="/index.html">Davom etish</a></html>');
         }
       }
+      if (url.pathname === '/api/register' && req.method === 'POST') {
+        // Anyone may ask for an account; it stays inactive until an administrator approves it and sets the role.
+        const { name, role } = checkUser(body, { admin:false });
+        const username = typeof body.username === 'string' ? body.username.trim().toLowerCase() : '';
+        if (!/^[a-z0-9._-]{3,32}$/.test(username)) reject(400, 'Login 3–32 belgidan iborat bo‘lsin: lotin harflari, raqamlar, nuqta, chiziqcha.');
+        if (typeof body.password !== 'string' || body.password.length < 8 || body.password.length > 1000) reject(400, 'Parol kamida 8 belgidan iborat bo‘lsin.');
+        if (await store.countPending() >= maxPending) reject(429, 'Hozir ko‘rib chiqilmagan so‘rovlar juda ko‘p. Keyinroq urinib ko‘ring.');
+        if (!await store.createUser({ username, name, role, status:'pending', password:body.password })) reject(409, 'Bu login band. Boshqasini tanlang.');
+        return json(201,{ ok:true });
+      }
       if (url.pathname === '/api/login' && req.method === 'POST') {
         const username = typeof body.username === 'string' ? body.username.trim().toLowerCase() : '';
         const user = await store.findUser(username);
-        if (typeof body.password !== 'string' || body.password.length > 1000 || !user || !timingSafeEqual(Buffer.from(user.password_hash,'hex'), scryptSync(body.password,user.salt,64))) reject(401, 'Login yoki parol noto‘g‘ri.');
+        if (typeof body.password !== 'string' || body.password.length > 1000 || !user?.password_hash || !timingSafeEqual(Buffer.from(user.password_hash,'hex'), scryptSync(body.password,user.salt,64))) reject(401, 'Login yoki parol noto‘g‘ri.');
+        if (user.status !== 'active') reject(403, 'Hisobingiz hali administrator tomonidan tasdiqlanmagan.');
         const newToken = randomBytes(32).toString('hex'), age = body.remember ? 30*86400 : 86400;
         await store.createSession(newToken,username,Date.now()+age*1000,token || '');
         res.setHeader('Set-Cookie',cookie(newToken,body.remember ? age : undefined));
@@ -130,6 +165,25 @@ function createHandler(store, { google = {} } = {}) {
       const user = await store.sessionUser(token || '');
       if (!user) reject(401, 'Tizimga qayta kiring.');
       if (url.pathname === '/api/session' && req.method === 'GET') return json(200,user);
+      if (url.pathname === '/api/users' || url.pathname === '/api/users/delete') {
+        // Account management, administrators only. An administrator cannot lock themselves out.
+        if (user.role !== 'admin') reject(403, 'Bu bo‘lim faqat administrator uchun.');
+        const username = typeof body?.username === 'string' ? body.username : '';
+        if (url.pathname === '/api/users' && req.method === 'GET') return json(200,{ users:await store.listUsers() });
+        if (url.pathname === '/api/users' && req.method === 'PUT') {
+          const fields = checkUser(body, { admin:true });
+          if (username === user.username && (fields.role !== 'admin' || fields.status !== 'active')) reject(400, 'O‘z rolingiz yoki holatingizni o‘zgartira olmaysiz.');
+          const result = await store.updateUser(username, fields);
+          if (result === 'missing') reject(404, 'Foydalanuvchi topilmadi.');
+          if (result === 'email_taken') reject(409, 'Bu e-pochta boshqa foydalanuvchiga bog‘langan.');
+          return json(200,{ users:await store.listUsers() });
+        }
+        if (url.pathname === '/api/users/delete' && req.method === 'POST') {
+          if (username === user.username) reject(400, 'O‘zingizni o‘chira olmaysiz.');
+          if (!await store.deleteUser(username)) reject(404, 'Foydalanuvchi topilmadi.');
+          return json(200,{ users:await store.listUsers() });
+        }
+      }
       if (url.pathname === '/api/logout' && req.method === 'POST') {
         await store.deleteSession(token);
         res.setHeader('Set-Cookie',cookie('',0)); return json(200,{ ok:true });

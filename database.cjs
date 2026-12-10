@@ -60,6 +60,12 @@ function openDatabase({ connectionString = process.env.DATABASE_URL || process.e
         // Google sign-in: a user may have one linked e-mail address (compared case-insensitively).
         `ALTER TABLE ${table('users')} ADD COLUMN IF NOT EXISTS email text`,
         `CREATE UNIQUE INDEX IF NOT EXISTS users_email_idx ON ${table('users')} (lower(email))`,
+        // Self-registration: new accounts wait as 'pending' until an administrator activates them.
+        // Accounts created through Google have no password.
+        `ALTER TABLE ${table('users')} ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'active'`,
+        `ALTER TABLE ${table('users')} ADD COLUMN IF NOT EXISTS created bigint`,
+        `ALTER TABLE ${table('users')} ALTER COLUMN password_hash DROP NOT NULL`,
+        `ALTER TABLE ${table('users')} ALTER COLUMN salt DROP NOT NULL`,
         ...collections.map(name => `CREATE TABLE IF NOT EXISTS ${table(name)} (position integer PRIMARY KEY, data json NOT NULL)`)
       ].filter(Boolean).join(';\n'));
       const created = await client.query(`INSERT INTO ${table('metadata')} VALUES (1,0) ON CONFLICT DO NOTHING RETURNING id`);
@@ -84,10 +90,32 @@ function openDatabase({ connectionString = process.env.DATABASE_URL || process.e
     ready: ensure, table, pool,
     query: async (text, params) => { await ensure(); return pool.query(text, params); },
     findUser: username => one(`SELECT * FROM ${table('users')} WHERE username=$1`, [username]),
-    findUserByEmail: email => one(`SELECT username,role,name FROM ${table('users')} WHERE lower(email)=lower($1)`, [email]),
+    findUserByEmail: email => one(`SELECT username,role,name,status FROM ${table('users')} WHERE lower(email)=lower($1)`, [email]),
     // email null unlinks Google sign-in. Returns false when the user does not exist.
     setEmail: async (username, email) => (await run(client => client.query(`UPDATE ${table('users')} SET email=$2 WHERE username=$1`, [username, email]))).rowCount === 1,
-    sessionUser: token => one(`SELECT u.username,u.role,u.name FROM ${table('sessions')} s JOIN ${table('users')} u ON u.username=s.username WHERE s.token=$1 AND s.expires>$2`, [token, Date.now()]),
+    // Returns false when the username or e-mail is already taken.
+    createUser: async ({ username, name, role, status, email = null, password }) => {
+      const salt = password ? randomBytes(16).toString('hex') : null;
+      const row = await one(`INSERT INTO ${table('users')} (username,password_hash,salt,role,name,email,status,created) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING RETURNING username`,
+        [username, password ? scryptSync(password, salt, 64).toString('hex') : null, salt, role, name, email, status, Date.now()]);
+      return !!row;
+    },
+    countPending: async () => (await one(`SELECT count(*)::integer AS n FROM ${table('users')} WHERE status='pending'`)).n,
+    listUsers: async () => { await ensure(); return (await pool.query(`SELECT username,name,role,status,email,created FROM ${table('users')} ORDER BY status='pending' DESC, created DESC NULLS LAST, username`)).rows; },
+    // Returns 'ok', 'missing' or 'email_taken'. Users who are no longer active are signed out.
+    updateUser: (username, { name, role, status, email }) => run(async client => {
+      try {
+        const { rowCount } = await client.query(`UPDATE ${table('users')} SET name=$2, role=$3, status=$4, email=$5 WHERE username=$1`, [username, name, role, status, email]);
+        if (!rowCount) return 'missing';
+      } catch (error) { if (error.code === '23505') return 'email_taken'; throw error; }
+      if (status !== 'active') await client.query(`DELETE FROM ${table('sessions')} WHERE username=$1`, [username]);
+      return 'ok';
+    }),
+    deleteUser: username => run(async client => {
+      await client.query(`DELETE FROM ${table('sessions')} WHERE username=$1`, [username]);
+      return (await client.query(`DELETE FROM ${table('users')} WHERE username=$1`, [username])).rowCount === 1;
+    }),
+    sessionUser: token => one(`SELECT u.username,u.role,u.name FROM ${table('sessions')} s JOIN ${table('users')} u ON u.username=s.username WHERE s.token=$1 AND s.expires>$2 AND u.status='active'`, [token, Date.now()]),
     createSession: (token, username, expires, previous) => one(`WITH expired AS (DELETE FROM ${table('sessions')} WHERE expires<=$1 OR token=$2) INSERT INTO ${table('sessions')} VALUES ($3,$4,$5)`,
       [Date.now(), previous, token, username, expires]),
     // Returns false when the user does not exist. Signs the user out everywhere.

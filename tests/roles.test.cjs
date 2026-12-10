@@ -155,3 +155,16 @@ test('legacy records are retained and migrated on the first write', { skip }, as
   assert.equal((await a.state()).students.length,2);assert.equal((await a.state()).groups[0].start,'12:00');assert.equal((await a.state()).payments[0].month,'2026-10');
   assert.equal(JSON.parse(a.w.localStorage.getItem('repetitorStudents'))[0].name,'Old student');
 });
+
+test('administrator approves and edits accounts on the users page; other roles do not see it', { skip }, async t => {
+  const a=await app(t);await a.click('[data-page="users"]');
+  assert.ok(!a.$('#usersPage').classList.contains('hidden'));assert.match(a.text('#usersTable'),/ustoz/);
+  assert.equal(a.$('#usersTable').querySelector('[data-user-delete="admin"]'),null);
+  await a.click('[data-user-edit="ustoz"]');await a.submit({email:'ustoz@gmail.com'});
+  assert.equal(a.$('#editDialog').open,false);assert.match(a.text('#usersTable'),/ustoz@gmail\.com/);
+  await a.click('[data-user-edit="admin"]');assert.ok(a.$('#dialogFields select[name="role"]').disabled);
+  for(const role of ['teacher','student','parent']) {
+    const other=await app(t,role);
+    assert.ok(other.$('[data-page="users"]').classList.contains('hidden'));assert.equal(other.text('#usersTable'),'');
+  }
+});
