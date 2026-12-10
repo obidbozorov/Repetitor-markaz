@@ -1,7 +1,7 @@
 const http = require('node:http');
 const path = require('node:path');
 const fs = require('node:fs/promises');
-const { randomBytes, scryptSync, timingSafeEqual } = require('node:crypto');
+const { createHash, randomBytes, scryptSync, timingSafeEqual } = require('node:crypto');
 const { isDeepStrictEqual } = require('node:util');
 const { openDatabase, collections } = require('./database.cjs');
 
@@ -47,6 +47,14 @@ function validate(state) {
 }
 
 const assets = ['index.html','login.html','app.js','initial-data.js','login.js','styles.css','login.css','register.html','register.js'];
+// The hosting's nginx caches .css/.js for 30 days regardless of our headers, so pages link to them as
+// "file.css?v=<content hash>": a changed file gets a new URL and is never served stale.
+let versions;
+function versionedHtml(html) {
+  versions ??= Object.fromEntries(assets.filter(file => !file.endsWith('.html')).map(file =>
+    [file, createHash('sha256').update(require('node:fs').readFileSync(path.join(__dirname, file))).digest('hex').slice(0,10)]));
+  return html.replace(/(href|src)="([\w.-]+\.(?:css|js))(?:\?v=[^"]*)?"/g, (match, attribute, file) => versions[file] ? `${attribute}="${file}?v=${versions[file]}"` : match);
+}
 const roles = ['admin','teacher','student','parent'];
 // Cap on unanswered registration requests, so the table cannot be flooded.
 const maxPending = 200;
@@ -82,7 +90,8 @@ function createHandler(store, { google = {} } = {}) {
       if (!url.pathname.startsWith('/api/')) {
         const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
         if (!['GET','HEAD'].includes(req.method) || !files.has(file)) return json(404, { error:'Sahifa topilmadi.' });
-        const content = await fs.readFile(path.join(__dirname, file));
+        let content = await fs.readFile(path.join(__dirname, file));
+        if (file.endsWith('.html')) content = versionedHtml(content.toString());
         res.writeHead(200, { 'Content-Type':types[path.extname(file)]+'; charset=utf-8', 'Cache-Control':'no-cache' });
         return res.end(req.method === 'HEAD' ? undefined : content);
       }
@@ -243,4 +252,4 @@ if (require.main === module || typeof PhusionPassenger !== 'undefined' || proces
   server.listen(port,host,() => console.log(`Repetitor Markaz: http://${host}:${port}`));
   for (const signal of ['SIGINT','SIGTERM']) process.on(signal,() => server.close());
 }
-module.exports = { createApp, createHandler, assets, validate, visible };
+module.exports = { createApp, createHandler, assets, versionedHtml, validate, visible };
